@@ -19,19 +19,22 @@ impl App {
                 self.home_sel = match self.home_sel {
                     HomeSelection::StartQuiz => HomeSelection::Quit,
                     HomeSelection::Config => HomeSelection::StartQuiz,
-                    HomeSelection::Quit => HomeSelection::Config,
+                    HomeSelection::Account => HomeSelection::Config,
+                    HomeSelection::Quit => HomeSelection::Account,
                 };
             }
             KeyCode::Down => {
                 self.home_sel = match self.home_sel {
                     HomeSelection::StartQuiz => HomeSelection::Config,
-                    HomeSelection::Config => HomeSelection::Quit,
+                    HomeSelection::Config => HomeSelection::Account,
+                    HomeSelection::Account => HomeSelection::Quit,
                     HomeSelection::Quit => HomeSelection::StartQuiz,
                 };
             }
             KeyCode::Enter => match self.home_sel {
                 HomeSelection::StartQuiz => self.enter_quiz(),
                 HomeSelection::Config => self.enter_config(),
+                HomeSelection::Account => self.logout_account(),
                 HomeSelection::Quit => self.quit = true,
             },
             _ => {}

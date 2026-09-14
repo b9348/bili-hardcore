@@ -18,6 +18,8 @@ pub enum Page {
 pub enum HomeSelection {
     StartQuiz,
     Config,
+    /// 登录态展示 + 退出登录（选中按 Enter 直接清除登录态）
+    Account,
     Quit,
 }
 
@@ -170,6 +172,8 @@ pub struct App {
 
     // Home
     pub home_sel: HomeSelection,
+    /// 首页退出登录后的提示（如"当前未登录"）
+    pub home_notice: String,
 
     // Config page
     pub cfg_fields: [String; 3],
@@ -273,6 +277,7 @@ impl App {
             page: Page::Home,
             prev_page: vec![],
             home_sel: HomeSelection::StartQuiz,
+            home_notice: String::new(),
             cfg_cursors: [
                 cfg_fields[0].len(),
                 cfg_fields[1].len(),
@@ -359,15 +364,30 @@ impl App {
         self.back();
     }
 
-    pub fn logout_only(&mut self) {
+    /// 仅清除登录态，不改动页面栈。首页/CLI 退出登录复用这一段。
+    pub fn clear_auth(&mut self) {
         let _ = config::delete_auth();
         self.auth = None;
         self.bili = BiliClient::new();
         self.config_confirm_reset = false;
         self.config_reset_choice = 0;
+    }
+
+    /// 配置页确认弹层里的"仅退出登录"：清态后返回上一页。
+    pub fn logout_only(&mut self) {
+        self.clear_auth();
         self.back();
     }
 
+    /// 首页"退出登录"项：清态并留在首页，提示操作结果。
+    pub fn logout_account(&mut self) {
+        if self.auth.is_none() {
+            self.home_notice = "当前未登录".into();
+            return;
+        }
+        self.clear_auth();
+        self.home_notice = "已退出登录".into();
+    }
     pub fn spin_char(&self) -> char {
         SPINNER[self.spinner % SPINNER.len()]
     }
@@ -645,11 +665,18 @@ impl App {
             );
             tracing::info!("LLM prompt:\n{}", full_prompt);
 
-            client.ask_stream(&prompt, self.selected_categories.clone(), llm_tx, token.clone());
+            client.ask_stream(
+                &prompt,
+                self.selected_categories.clone(),
+                llm_tx,
+                token.clone(),
+            );
 
             tokio::spawn(async move {
                 while let Some(chunk) = llm_rx.recv().await {
-                    if token.is_cancelled() { return; }
+                    if token.is_cancelled() {
+                        return;
+                    }
                     match chunk {
                         LlmChunk::Thinking(_) | LlmChunk::Content(_) => {
                             let _ = tx.send(AppEvent::LlmChunk(chunk));
@@ -954,7 +981,9 @@ impl App {
                     let tx = self.tx.clone();
                     tokio::spawn(async move {
                         tokio::time::sleep(std::time::Duration::from_secs(secs)).await;
-                        if ct.is_cancelled() { return; }
+                        if ct.is_cancelled() {
+                            return;
+                        }
                         let _ = tx.send(AppEvent::LlmRetryFire);
                     });
                 }

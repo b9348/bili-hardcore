@@ -45,6 +45,10 @@ enum Commands {
     Update,
     /// 卸载 bili-hardcore
     Uninstall,
+    /// 退出登录（清除本地保存的登录态）
+    Logout,
+    /// 显示当前登录账号（mid 与登录态剩余有效期）
+    Whoami,
 }
 
 #[cfg(debug_assertions)]
@@ -79,6 +83,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         match cmd {
             Commands::Update => return run_update().await,
             Commands::Uninstall => return uninstall(),
+            Commands::Logout => return run_logout(),
+            Commands::Whoami => return run_whoami(),
         }
     }
 
@@ -201,6 +207,43 @@ fn uninstall() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     println!("卸载完成");
+    Ok(())
+}
+
+/// 退出登录：删除 auth.json。幂等，已未登录时也返回成功。
+fn run_logout() -> Result<(), Box<dyn std::error::Error>> {
+    let existed = config::auth_path().exists();
+    config::delete_auth()?;
+    if existed {
+        println!("已退出登录");
+    } else {
+        println!("当前未登录");
+    }
+    Ok(())
+}
+
+/// 显示当前登录账号。只读本地 auth.json（mid + 剩余有效期），不发任何网络请求。
+fn run_whoami() -> Result<(), Box<dyn std::error::Error>> {
+    let auth = match config::load_auth()? {
+        Some(a) => a,
+        None => {
+            eprintln!("未登录");
+            std::process::exit(1);
+        }
+    };
+
+    println!("mid: {}", auth.mid);
+
+    // 登录态按文件 mtime 计 7 天有效期（与 config::load_auth 判断一致）
+    if let Ok(meta) = std::fs::metadata(config::auth_path())
+        && let Ok(modified) = meta.modified()
+        && let Ok(elapsed) = modified.elapsed()
+    {
+        let ttl = 7 * 24 * 3600u64;
+        let left = ttl.saturating_sub(elapsed.as_secs()) / 3600;
+        println!("登录态剩余: 约 {} 小时", left);
+    }
+
     Ok(())
 }
 

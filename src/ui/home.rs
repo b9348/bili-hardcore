@@ -45,6 +45,7 @@ pub fn draw(f: &mut Frame, app: &App) {
         Constraint::Length(2),
         Constraint::Length(2),
         Constraint::Length(2),
+        Constraint::Length(2),
     ])
     .split(chunks[2]);
 
@@ -55,6 +56,7 @@ pub fn draw(f: &mut Frame, app: &App) {
                 .add_modifier(Modifier::BOLD),
             Style::default().fg(Color::DarkGray),
             Style::default().fg(Color::DarkGray),
+            Style::default().fg(Color::DarkGray),
         ),
         HomeSelection::Config => (
             Style::default().fg(Color::DarkGray),
@@ -62,8 +64,18 @@ pub fn draw(f: &mut Frame, app: &App) {
                 .fg(Color::Cyan)
                 .add_modifier(Modifier::BOLD),
             Style::default().fg(Color::DarkGray),
+            Style::default().fg(Color::DarkGray),
+        ),
+        HomeSelection::Account => (
+            Style::default().fg(Color::DarkGray),
+            Style::default().fg(Color::DarkGray),
+            Style::default()
+                .fg(Color::Yellow)
+                .add_modifier(Modifier::BOLD),
+            Style::default().fg(Color::DarkGray),
         ),
         HomeSelection::Quit => (
+            Style::default().fg(Color::DarkGray),
             Style::default().fg(Color::DarkGray),
             Style::default().fg(Color::DarkGray),
             Style::default().fg(Color::Red).add_modifier(Modifier::BOLD),
@@ -83,16 +95,37 @@ pub fn draw(f: &mut Frame, app: &App) {
         menu[1],
     );
     f.render_widget(
-        Paragraph::new("  ✕  退出  ")
+        Paragraph::new(account_label(app))
             .style(styles.2)
             .alignment(Alignment::Center),
         menu[2],
     );
-
     f.render_widget(
+        Paragraph::new("  ✕  退出  ")
+            .style(styles.3)
+            .alignment(Alignment::Center),
+        menu[3],
+    );
+
+    // 提示行：优先显示退出登录等操作的反馈
+    let hint = if !app.home_notice.is_empty() {
+        Paragraph::new(format!("  {}  ", app.home_notice))
+            .style(Style::default().fg(Color::Yellow))
+            .alignment(Alignment::Center)
+    } else {
         Paragraph::new("↑↓ 选择  Enter 确认")
             .style(Style::default().fg(Color::DarkGray))
-            .alignment(Alignment::Center),
-        chunks[3],
-    );
+            .alignment(Alignment::Center)
+    };
+    f.render_widget(hint, chunks[3]);
+}
+
+/// 首页登录态那一行。登录态只从本地 auth.json 取 mid，不做任何网络请求。
+fn account_label(app: &App) -> String {
+    match app.auth.as_ref().map(|a| a.mid.as_str()) {
+        Some(mid) if !mid.is_empty() => {
+            format!("  ⚪  当前登录: mid {}  |  Enter 退出登录  ", mid)
+        }
+        _ => "  ⚪  当前登录: 暂无  ".to_string(),
+    }
 }
